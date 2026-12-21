@@ -1,0 +1,25 @@
+name: Privacy
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  public-leak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - name: No machine details or secrets in what this adds
+        env:
+          PRIVACY_RULES: ${{ secrets.PRIVACY_RULES }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: bun .github/public-leak.mjs range "${BASE:-0}" "$GITHUB_SHA"
+      - name: gitleaks on the same commits
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz gitleaks
+          if git cat-file -e "${BASE:-0}^{commit}" 2>/dev/null; then RANGE="$BASE..$GITHUB_SHA"; else RANGE="-1 $GITHUB_SHA"; fi
+          ./gitleaks git . --log-opts="$RANGE" --redact --no-banner
